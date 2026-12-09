@@ -152,11 +152,12 @@ void SDL_callback(void* userdata, uint8_t* stream, int len) {
             memset(stream, 0, len);
             ADD_POSITION_DATA(len, 0)
         } else if (writed < samples_need) {
-            size_t len = ((size_t)samples_need - writed) * handle->target_format_pbytes, alen = (size_t)writed * handle->target_format_pbytes;
+            size_t frame_bytes = (size_t)handle->target_format_pbytes * handle->sdl_spec.channels;
+            size_t rem_len = ((size_t)samples_need - writed) * frame_bytes, alen = (size_t)writed * frame_bytes;
             // 不足的区域用空白数据填充
-            memset(stream + alen, 0, len);
+            memset(stream + alen, 0, rem_len);
             ADD_POSITION_DATA(alen, 1)
-            ADD_POSITION_DATA(len, 0)
+            ADD_POSITION_DATA(rem_len, 0)
         } else {
             ADD_POSITION_DATA(len, 1)
         }
@@ -195,7 +196,7 @@ void SDL_callback(void* userdata, uint8_t* stream, int len) {
             AVRational base = { 1, handle->sdl_spec.freq };
             handle->pts += av_rescale_q_rnd(writed, base, AV_TIME_BASE_Q, AV_ROUND_NEAR_INF | AV_ROUND_PASS_MINMAX);
         }
-        if (writed < 0) {
+        if (writed <= 0) {
             memset(stream, 0, len);
             ADD_POSITION_DATA(len, 0)
             goto end;
@@ -218,10 +219,13 @@ void SDL_callback(void* userdata, uint8_t* stream, int len) {
             ADD_POSITION_DATA(len, 1)
         } else {
             size_t le = (size_t)out->nb_samples * handle->target_format_pbytes * handle->sdl_spec.channels;
+            if (le > (size_t)len) le = (size_t)len;
             memcpy(stream, out->data[0], le);
             ADD_POSITION_DATA(le, 1)
-            memset(stream, 0, len - le);
-            ADD_POSITION_DATA(len - le, 0)
+            if (le < (size_t)len) {
+                memset(stream + le, 0, (size_t)len - le);
+                ADD_POSITION_DATA((size_t)len - le, 0)
+            }
         }
 end:
         if (in) av_frame_free(&in);
@@ -242,11 +246,12 @@ end:
             memset(stream, 0, len);
             ADD_POSITION_DATA(len, 0)
         } else if (writed < samples_need) {
-            size_t alen = (size_t)writed * handle->target_format_pbytes, len = ((size_t)samples_need - writed) * handle->target_format_pbytes;
+            size_t frame_bytes = (size_t)handle->target_format_pbytes * handle->sdl_spec.channels;
+            size_t alen = (size_t)writed * frame_bytes, rem_len = ((size_t)samples_need - writed) * frame_bytes;
             // 不足的区域用空白数据填充
-            memset(stream + alen, 0, len);
+            memset(stream + alen, 0, rem_len);
             ADD_POSITION_DATA(alen, 1)
-            ADD_POSITION_DATA(len, 0)
+            ADD_POSITION_DATA(rem_len, 0)
         } else {
             ADD_POSITION_DATA(len, 1)
         }
